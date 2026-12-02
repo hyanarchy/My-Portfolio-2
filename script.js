@@ -6,9 +6,9 @@
 
    File layout
      1. DATA              – all editable content
-     2. Helpers           – $, el, esc, SECTIONS
+     2. Helpers           – $, el, esc, isVid, SECTIONS
      3. Static content    – fills the hero, services, skills, background, etc.
-     4. Project popup     – details modal with the image carousel + image viewer
+     4. Project popup     – details modal with the image/video carousel + image viewer
      5. Certificate popup – PDF / image viewer
      6. Projects grid     – category filter, "See more", cards
      7. Contact form      – builds a mailto: link
@@ -31,7 +31,7 @@ const DATA = {
   email: "cabalunaadrianm@gmail.com",
   photo: "asset/asset/mypicture.jpg",
   available: "Open for clients",        // status text in the sidebar
-  tagline: "Management & Creative Support",
+  tagline: "IT | Freelancer",  // shown under my name in the hero
   nicknames: ["Ahyan"],                 // clicking a nickname swaps it with my name
   intro: "I’m a freelancer focusing on project management, administrative support and social media content creation, helping businesses stay organized and maintain their online presence.",
 
@@ -71,7 +71,7 @@ const DATA = {
     { title: "VTHK", featured: true, category: "Media Creation", year: "2026", status: "Ongoing", role: "Head Creatives",
       stack: ["Canva", "Photoshop"],
       image: "asset/asset/INTERSECTION1.jpg",
-      images: ["asset/asset/INTERSECTION1.jpg", "asset/asset/INTERSECTION2.jpg", "asset/asset/INTERSECTION_BANNERS.jpg",
+      images: ["asset/asset/vthk.mp4","asset/asset/1.jpg","asset/asset/2.jpg","asset/asset/INTERSECTION1.jpg", "asset/asset/INTERSECTION2.jpg", "asset/asset/INTERSECTION_BANNERS.jpg",
         "asset/asset/BOOTH POSTER.jpg", "asset/asset/EVENT1.jpg",
         "asset/asset/WELCOME BACK.jpg", "asset/asset/GREETINGS1.jpg", "asset/asset/GREETINGS2.jpg",
         "asset/asset/RECOGNITION.jpg", "asset/asset/GRADUATION.jpg"
@@ -143,7 +143,9 @@ const DATA = {
     ] },
     { group: "Certificates", items: [
       { title: "Introduction to Digital Marketing", text: "TESDA, Digital Marketing lll", meta: "2026", file: "asset/asset/digital_marketing_cert.pdf" },
-      { title: "Fundamentals of Artificial Intelligence", text: "TESDA, Amazon Web Services", meta: "2026", file: "asset/asset/ai_cert.pdf" }
+      { title: "Fundamentals of Artificial Intelligence", text: "TESDA, Amazon Web Services", meta: "2026", file: "asset/asset/ai_cert.pdf" },
+            { title: "Propagating Content", text: "TESDA, Content Creation lll", meta: "2026", file: "asset/asset/contentcreation.pdf" }
+
     ] },  
   
     { group: "Seminars", items: [
@@ -177,6 +179,9 @@ const el = (t, c, h) => {
 
 // Escape text before putting it inside HTML strings (prevents broken markup / injection)
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// True if a media path is a video file (used by the project carousel)
+const isVid = s => /\.(mp4|webm|ogg|mov)($|\?)/i.test(s);
 
 // Sections used by the sidebar, the mobile menu, the nav highlight and the jump menu.
 // Format: [element id, label]
@@ -245,7 +250,7 @@ $("#mobnav").innerHTML = SECTIONS.map(s => `<a href="#${s[0]}" data-s="${s[0]}">
 
 
 /* ==========================================================================
-   4. Project popup (details + image carousel + full-screen image viewer)
+   4. Project popup (details + image/video carousel + full-screen image viewer)
    ========================================================================== */
 // Build the modal once and reuse it for every project
 const pm = el("div", "pmodal");
@@ -324,12 +329,15 @@ function openProject(p, card) {
     .map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)} ↗</a>`).join("");
 
   // Use the "images" list if there is one, otherwise just the card image.
-  // Arrows and dots are only built when there is more than one image.
+  // Items ending in .mp4/.webm/.ogg/.mov are rendered as <video> instead of <img>.
+  // Arrows and dots are only built when there is more than one item.
   // p.wide = screenshot mode (see the .pcar.wide rules in style.css).
   const imgs = (p.images || [p.image]).filter(Boolean), multi = imgs.length > 1;
   const zoomable = p.category === "Media Creation" || p.category === "Management";
   const car = imgs.length
-    ? `<div class="pcar${multi ? " multi" : ""}${p.wide ? " wide" : ""}${zoomable ? " zoomable" : ""}"><div class="pstage">${imgs.map(src => `<div class="pslide"><img src="${esc(src)}" alt="${esc(p.title)} artwork"></div>`).join("")}</div>${multi ? `<div class="cnav"><button class="pill pprev" type="button" aria-label="Previous image">←</button><div class="dots pdots">${imgs.map(() => "<i></i>").join("")}</div><button class="pill pnext" type="button" aria-label="Next image">→</button></div>` : ""}${zoomable ? `<p class="phint">Click an image to read it full size</p>` : ""}</div>`
+    ? `<div class="pcar${multi ? " multi" : ""}${p.wide ? " wide" : ""}${zoomable ? " zoomable" : ""}"><div class="pstage">${imgs.map(src => `<div class="pslide">${isVid(src)
+        ? `<video src="${esc(src)}" muted loop playsinline preload="metadata"></video>`
+        : `<img src="${esc(src)}" alt="${esc(p.title)} artwork">`}</div>`).join("")}</div>${multi ? `<div class="cnav"><button class="pill pprev" type="button" aria-label="Previous image">←</button><div class="dots pdots">${imgs.map(() => "<i></i>").join("")}</div><button class="pill pnext" type="button" aria-label="Next image">→</button></div>` : ""}${zoomable ? `<p class="phint">Click an image to read it full size</p>` : ""}</div>`
     : `<div class="pcar"><div class="thumb">no preview yet</div></div>`;
 
   // Popup layout: carousel on the left, project info on the right
@@ -352,6 +360,8 @@ function openProject(p, card) {
 
   // Give each slide a position relative to the current one (-1, 0, 1 or hidden).
   // The offset wraps around so the carousel loops. CSS reads data-pos to place the slides.
+  // Videos: only the centre one shows controls; the others are paused and ignore clicks
+  // (so clicking a side video still brings it to the centre).
   const paint = () => {
     const n = slides.length;
     slides.forEach((sl, i) => {
@@ -359,6 +369,14 @@ function openProject(p, card) {
       if (o > n / 2) o -= n;
       if (o < -n / 2) o += n;
       sl.dataset.pos = Math.abs(o) > 1 ? "hidden" : String(o);
+
+      const v = sl.querySelector("video");
+      if (v) {
+        const centre = o === 0;
+        v.controls = centre;
+        v.style.pointerEvents = centre ? "" : "none";
+        if (!centre) v.pause();
+      }
     });
     pbody.querySelectorAll(".pdots i").forEach((d, i) => d.classList.toggle("on", i === ci));
   };
@@ -368,10 +386,16 @@ function openProject(p, card) {
 
   // Click a side image to bring it to the centre.
   // Click the centre image to open it full-screen (works for single-image projects too).
+  // The full-screen viewer only handles images, so videos are left out of its list
+  // and the indexes are mapped back to the carousel when it closes.
+  const imgOnly = imgs.filter(s => !isVid(s));
   slides.forEach((sl, i) => {
     sl.onclick = () => {
       if (i !== ci) { ci = i; paint(); }
-      else if (zoomable) openViewer(imgs, ci, p.title, n => { ci = n; paint(); });    };
+      else if (zoomable && !isVid(imgs[i])) {
+        openViewer(imgOnly, imgOnly.indexOf(imgs[i]), p.title, n => { ci = imgs.indexOf(imgOnly[n]); paint(); });
+      }
+    };
   });
 
   if (multi) {
@@ -409,6 +433,7 @@ function openProject(p, card) {
 
 function closeProject() {
   if (!pm.classList.contains("open")) return;
+  pbody.querySelectorAll("video").forEach(v => v.pause());   // stop any playing video
   pm.classList.remove("open");
   document.body.style.overflow = "";
   if (lastCard) { const b = lastCard.querySelector(".proj"); if (b) b.focus(); }   // return focus to the card
